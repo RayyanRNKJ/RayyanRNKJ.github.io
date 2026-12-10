@@ -47,7 +47,6 @@
         const d = Math.round(((c / cols) * 0.7 + Math.random() * 0.3) * TOTAL);
         const i = document.createElement('i');
         i.style.setProperty('--d', d);
-        i.style.setProperty('--r', TOTAL - d);
         frag.appendChild(i);
       }
     }
@@ -67,6 +66,106 @@
     });
   } else {
     doc.classList.add('no-px');
+  }
+
+  /* Square cursor follower: fine pointers only, off for reduced motion */
+  if (finePointer.matches && !reduce.matches) {
+    const sq = document.createElement('div');
+    sq.className = 'cursor-sq';
+    sq.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(sq);
+    let tx = -100, ty = -100, x = tx, y = ty, raf = 0;
+    const tick = () => {
+      x += (tx - x) * 0.18; y += (ty - y) * 0.18;
+      sq.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      raf = (Math.abs(tx - x) > 0.1 || Math.abs(ty - y) > 0.1) ? requestAnimationFrame(tick) : 0;
+    };
+    const HOT = 'a, button, [role="button"], .halftone';
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') { sq.classList.remove('is-on'); return; }
+      tx = e.clientX + 10; ty = e.clientY + 14;
+      if (!sq.classList.contains('is-on')) { x = tx; y = ty; sq.classList.add('is-on'); }
+      sq.classList.toggle('is-hot', !!e.target.closest?.(HOT));
+      if (!raf) raf = requestAnimationFrame(tick);
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => sq.classList.remove('is-on'));
+    document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') sq.classList.remove('is-on'); });
+  }
+
+  /* Halftone lens on photos: dot-matrix in ink on paper around the cursor */
+  const photos = document.querySelectorAll('.hero__portrait, .card__img, .cs-figure');
+  if (finePointer.matches && !reduce.matches && photos.length) {
+    const DOT = 7; // grid pitch in css px
+    const RADIUS = 150;
+    photos.forEach((box) => {
+      const img = box.querySelector('img');
+      if (!img) return;
+      box.classList.add('halftone');
+      let cv, ctx, lum, cols, rows, dpr, mx = 0, my = 0, r = 0, target = 0, raf = 0;
+      const prep = () => {
+        const w = box.clientWidth, h = box.clientHeight;
+        if (!w || !h || !img.complete || !img.naturalWidth) return false;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (!cv) {
+          cv = document.createElement('canvas');
+          cv.setAttribute('aria-hidden', 'true');
+          box.appendChild(cv);
+          ctx = cv.getContext('2d');
+        }
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+        cols = Math.ceil(w / DOT); rows = Math.ceil(h / DOT);
+        // sample the image as drawn (object-fit: cover) onto a cols x rows grid
+        const s = document.createElement('canvas');
+        s.width = cols; s.height = rows;
+        const sc = s.getContext('2d', { willReadFrequently: true });
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        const k = Math.max(w / iw, h / ih);
+        const sw = w / k, sh = h / k;
+        sc.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, cols, rows);
+        const d = sc.getImageData(0, 0, cols, rows).data;
+        lum = new Float32Array(cols * rows);
+        for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+        box.dataset.ht = `${w}x${h}`;
+        return true;
+      };
+      const draw = () => {
+        r += (target - r) * 0.16;
+        const done = Math.abs(target - r) < 0.5;
+        if (done) r = target;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        if (r > 1) {
+          const c0 = Math.max(0, Math.floor((mx - r) / DOT)), c1 = Math.min(cols - 1, Math.ceil((mx + r) / DOT));
+          const r0 = Math.max(0, Math.floor((my - r) / DOT)), r1 = Math.min(rows - 1, Math.ceil((my + r) / DOT));
+          // each cell: paper square + ink dot sized by darkness, fading out toward the rim
+          for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) {
+            const cx = x * DOT + DOT / 2, cy = y * DOT + DOT / 2;
+            const dist = Math.hypot(cx - mx, cy - my);
+            if (dist > r) continue;
+            ctx.globalAlpha = Math.min(1, (r - dist) / 48);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x * DOT, y * DOT, DOT, DOT);
+            const rad = (DOT / 2) * Math.sqrt(1 - lum[y * cols + x]) * 1.05;
+            if (rad < 0.35) continue;
+            ctx.fillStyle = '#0a0a0a';
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+        raf = done ? 0 : requestAnimationFrame(draw);
+      };
+      const kick = () => { if (!raf) raf = requestAnimationFrame(draw); };
+      const pos = (e) => { const b = box.getBoundingClientRect(); mx = (e.clientX - b.left) * (box.clientWidth / b.width); my = (e.clientY - b.top) * (box.clientHeight / b.height); };
+      box.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        if (box.dataset.ht !== `${box.clientWidth}x${box.clientHeight}` && !prep()) return;
+        pos(e); target = RADIUS; kick();
+      });
+      box.addEventListener('pointermove', (e) => { if (!cv || e.pointerType !== 'mouse') return; pos(e); target = RADIUS; kick(); }, { passive: true });
+      box.addEventListener('pointerleave', () => { if (!cv) return; target = 0; kick(); });
+    });
   }
 
   /* Section fade-up, once */
