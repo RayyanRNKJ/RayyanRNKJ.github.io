@@ -132,10 +132,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .menu-open .menu-btn .i-close { display: block; }
 @media (min-width: 900px) { .menu-btn { display: none; } }
 
-.btn--nav-sm { height: 44px; padding-inline: 18px; }
+.btn.btn--nav-sm { height: 44px; padding-inline: 18px; } /* .btn sets 48px later in the file, so this needs the extra class */
 .btn--nav-sm .btn__div, .btn--nav-sm .btn__arrow { display: none; }
 @media (min-width: 900px) {
-  .btn--nav-sm { height: 48px; padding-inline: 24px 18px; }
+  .btn.btn--nav-sm { height: 48px; padding-inline: 24px 18px; }
   .btn--nav-sm .btn__div, .btn--nav-sm .btn__arrow { display: inline-block; }
 }
 .label-short { display: inline; }
