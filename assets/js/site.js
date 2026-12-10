@@ -95,8 +95,8 @@
   /* Halftone lens on photos: dot-matrix in ink on paper around the cursor */
   const photos = document.querySelectorAll('.hero__portrait, .card__img, .cs-figure');
   if (finePointer.matches && !reduce.matches && photos.length) {
-    const DOT = 7; // grid pitch in css px
-    const RADIUS = 150;
+    const DOT = 5; // grid pitch in css px: fine enough to keep detail readable
+    const RADIUS = 88;
     photos.forEach((box) => {
       const img = box.querySelector('img');
       if (!img) return;
@@ -119,12 +119,19 @@
         s.width = cols; s.height = rows;
         const sc = s.getContext('2d', { willReadFrequently: true });
         const iw = img.naturalWidth, ih = img.naturalHeight;
-        const k = Math.max(w / iw, h / ih);
-        const sw = w / k, sh = h / k;
-        sc.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, cols, rows);
+        // place the whole image in destination space: with srcset, naturalWidth is density-corrected,
+        // so source-rect cropping would read the wrong region at 2x
+        const k = Math.max(w / iw, h / ih) / DOT;
+        const dw = iw * k, dh = ih * k;
+        sc.drawImage(img, (cols - dw) / 2, (rows - dh) / 2, dw, dh);
         const d = sc.getImageData(0, 0, cols, rows).data;
         lum = new Float32Array(cols * rows);
         for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+        // stretch levels to the image's own range so faces and UI keep their shapes
+        let lo = 1, hi = 0;
+        for (const v of lum) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        const span = Math.max(0.2, hi - lo);
+        for (let i = 0; i < lum.length; i++) lum[i] = (lum[i] - lo) / span;
         box.dataset.ht = `${w}x${h}`;
         return true;
       };
@@ -142,10 +149,10 @@
             const cx = x * DOT + DOT / 2, cy = y * DOT + DOT / 2;
             const dist = Math.hypot(cx - mx, cy - my);
             if (dist > r) continue;
-            ctx.globalAlpha = Math.min(1, (r - dist) / 48);
+            ctx.globalAlpha = Math.min(1, (r - dist) / 10); // short, clean edge
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(x * DOT, y * DOT, DOT, DOT);
-            const rad = (DOT / 2) * Math.sqrt(1 - lum[y * cols + x]) * 1.05;
+            const rad = (DOT / 2) * Math.pow(1 - lum[y * cols + x], 0.8) * 0.95; // lighter midtones read clearer
             if (rad < 0.35) continue;
             ctx.fillStyle = '#0a0a0a';
             ctx.beginPath();
