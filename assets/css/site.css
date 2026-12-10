@@ -184,9 +184,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background: repeating-linear-gradient(to bottom, currentColor 0 3px, transparent 3px 6px);
 }
 .btn__px { position: absolute; inset: 0; z-index: 0; display: grid; pointer-events: none; }
-.btn__px i { background-color: transparent; transition: background-color 90ms linear calc(var(--r, 0) * 1ms); }
-.btn--primary .btn__label { transition: color 60ms linear 0ms; }
-.btn--primary .btn__arrow, .btn--primary .btn__div { transition: color 60ms linear 0ms, transform 150ms var(--ease-out); }
+.btn__px i { background-color: transparent; transition: background-color 90ms linear calc(var(--d, 0) * 1ms); }
+/* Enter and leave both sweep left to right, so text flips colour as the sweep passes it */
+.btn--primary .btn__label { transition: color 60ms linear 110ms; }
+.btn--primary .btn__arrow, .btn--primary .btn__div { transition: color 60ms linear 200ms, transform 150ms var(--ease-out); }
 .btn--primary.is-lit .btn__px i { background-color: var(--ink); transition-delay: calc(var(--d, 0) * 1ms); }
 .btn--primary.is-lit { color: var(--paper); }
 .btn--primary.is-lit .btn__label { transition-delay: 110ms; }
@@ -234,7 +235,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .hero__name { font-size: min(17.3vw, 250px); line-height: .84; white-space: nowrap; }
   .hero__name span { display: inline; }
 }
-.hero__portrait { margin-top: 0; aspect-ratio: 350 / 440; overflow: hidden; background: var(--surface); }
+.hero__portrait { display: block; margin-top: 0; aspect-ratio: 350 / 440; overflow: hidden; background: var(--surface); }
 @media (min-width: 700px) { .hero__portrait { aspect-ratio: 1312 / 780; } }
 .hero__portrait img { width: 100%; height: 100%; object-fit: cover; }
 .hero__meta { display: flex; justify-content: space-between; gap: 16px; padding-top: 16px; color: var(--grey-600); }
@@ -334,9 +335,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- Contact ---------- */
 .contact { padding-top: var(--section); padding-bottom: clamp(32px, 3.4vw, 48px); }
-.contact__big { font: 400 clamp(150px, 22.3vw, 320px)/.84 var(--f-display); text-transform: uppercase; margin-top: 32px; }
+.contact__big { font: 400 clamp(84px, 14vw, 224px)/.86 var(--f-display); text-transform: uppercase; margin-top: 32px; }
 .contact__big span { display: block; }
-@media (min-width: 700px) { .contact__big span { display: inline; } .contact__big { margin-top: 48px; } }
+@media (min-width: 700px) { .contact__big { margin-top: 48px; } }
 .contact__row { display: grid; gap: 32px; margin-top: 32px; padding-bottom: 40px; }
 .contact__row p { color: var(--grey-400); max-width: 640px; }
 .contact__row .btn { width: 100%; }
@@ -386,8 +387,30 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .next__row { display: grid; gap: 32px; margin-top: 40px; padding-bottom: 40px; }
 @media (min-width: 900px) { .next__row { grid-template-columns: 1fr auto; align-items: end; padding-bottom: 64px; } }
 .next__link { font: 400 clamp(72px, 13.9vw, 200px)/.84 var(--f-display); text-transform: uppercase; display: inline-block; }
-.next__link .arr { display: inline-block; transition: transform 200ms var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .next__link:hover .arr { transform: translateX(12px); } }
+/* The arrow carries its own silver clip: a transformed child of a background-clip:text parent paints blank */
+.next__link .arr {
+  display: inline-block; font-family: var(--f-sans); font-size: .62em; vertical-align: .18em;
+  background: var(--silver); -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: transform 350ms var(--ease-out);
+}
+.next__link:focus-visible .arr { transform: translateX(.25em); }
+@media (hover: hover) and (pointer: fine) { .next__link:hover .arr { transform: translateX(.25em); } }
+
+/* ---------- Cursor square ---------- */
+/* White + difference blend: reads as ink on paper, paper on ink, and inverts over photos */
+.cursor-sq {
+  position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none;
+  width: 10px; height: 10px; margin: -5px 0 0 -5px;
+  mix-blend-mode: difference; opacity: 0; transition: opacity 150ms linear;
+}
+.cursor-sq::after { content: ""; position: absolute; inset: 0; background: #fff; transition: transform 200ms var(--ease-out); }
+.cursor-sq.is-on { opacity: 1; }
+.cursor-sq.is-hot::after { transform: scale(1.8); }
+
+/* ---------- Halftone lens on photos ---------- */
+.halftone { position: relative; }
+.halftone canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: transform 400ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .card:hover .card__img canvas { transform: scale(1.03); } }
 
 /* ---------- Motion ---------- */
 .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
