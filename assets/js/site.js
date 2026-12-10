@@ -92,7 +92,7 @@
     document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') sq.classList.remove('is-on'); });
   }
 
-  /* Halftone lens on photos: dot-matrix in ink on paper around the cursor */
+  /* Halftone lens on photos: dot-matrix tinted from the photo around the cursor */
   const photos = document.querySelectorAll('.hero__portrait, .card__img, .cs-figure');
   if (finePointer.matches && !reduce.matches && photos.length) {
     const DOT = 5; // grid pitch in css px: fine enough to keep detail readable
@@ -101,7 +101,7 @@
       const img = box.querySelector('img');
       if (!img) return;
       box.classList.add('halftone');
-      let cv, ctx, lum, cols, rows, dpr, mx = 0, my = 0, r = 0, target = 0, raf = 0;
+      let cv, ctx, lum, rgb, cols, rows, dpr, mx = 0, my = 0, r = 0, target = 0, raf = 0;
       const prep = () => {
         const w = box.clientWidth, h = box.clientHeight;
         if (!w || !h || !img.complete || !img.naturalWidth) return false;
@@ -126,6 +126,7 @@
         sc.drawImage(img, (cols - dw) / 2, (rows - dh) / 2, dw, dh);
         const d = sc.getImageData(0, 0, cols, rows).data;
         lum = new Float32Array(cols * rows);
+        rgb = d;
         for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
         // stretch levels to the image's own range so faces and UI keep their shapes
         let lo = 1, hi = 0;
@@ -150,11 +151,14 @@
             const dist = Math.hypot(cx - mx, cy - my);
             if (dist > r) continue;
             ctx.globalAlpha = Math.min(1, (r - dist) / 10); // short, clean edge
-            ctx.fillStyle = '#ffffff';
+            const i = y * cols + x, R = rgb[i * 4], G = rgb[i * 4 + 1], B = rgb[i * 4 + 2];
+            // duotone from the photo itself: light tint behind, deep tint for the dot, so the lens blends in
+            const mix = (v, to, t) => Math.round(v + (to - v) * t);
+            ctx.fillStyle = `rgb(${mix(R, 255, .55)},${mix(G, 255, .55)},${mix(B, 255, .55)})`;
             ctx.fillRect(x * DOT, y * DOT, DOT, DOT);
-            const rad = (DOT / 2) * Math.pow(1 - lum[y * cols + x], 0.8) * 0.95; // lighter midtones read clearer
+            const rad = (DOT / 2) * Math.pow(1 - lum[i], 0.8) * 0.95; // lighter midtones read clearer
             if (rad < 0.35) continue;
-            ctx.fillStyle = '#0a0a0a';
+            ctx.fillStyle = `rgb(${mix(R, 10, .6)},${mix(G, 10, .6)},${mix(B, 10, .6)})`;
             ctx.beginPath();
             ctx.arc(cx, cy, rad, 0, Math.PI * 2);
             ctx.fill();
