@@ -403,14 +403,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   width: 10px; height: 10px; margin: -5px 0 0 -5px;
   mix-blend-mode: difference; opacity: 0; transition: opacity 150ms linear;
 }
-.cursor-sq::after { content: ""; position: absolute; inset: 0; background: #fff; transition: transform 200ms var(--ease-out); }
+.cursor-sq span { position: absolute; inset: 0; background: #fff; will-change: transform; }
 .cursor-sq.is-on { opacity: 1; }
-.cursor-sq.is-hot::after { transform: scale(1.8); }
 
-/* ---------- Halftone lens on photos ---------- */
-.halftone { position: relative; }
-.halftone canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: transform 400ms var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .card:hover .card__img canvas { transform: scale(1.03); } }
+/* ---------- Cyanotype window on the hero portrait ---------- */
+.hero__portrait { position: relative; }
+.cy-window { position: absolute; inset: 0; background: center / cover no-repeat; pointer-events: none; visibility: hidden; }
+.cy-window.is-open { visibility: visible; }
 
 /* ---------- Motion ---------- */
 .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }

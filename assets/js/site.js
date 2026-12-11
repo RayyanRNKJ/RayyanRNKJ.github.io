@@ -68,115 +68,86 @@
     doc.classList.add('no-px');
   }
 
-  /* Square cursor follower: fine pointers only, off for reduced motion */
+  /* Square cursor follower: fine pointers only, off for reduced motion.
+     Centred on the pointer, eases behind it with time-based smoothing (same feel at 60Hz and 120Hz),
+     grows over links and buttons, and opens into a cyanotype window on the hero portrait. */
   if (finePointer.matches && !reduce.matches) {
     const sq = document.createElement('div');
     sq.className = 'cursor-sq';
     sq.setAttribute('aria-hidden', 'true');
+    const dot = document.createElement('span');
+    sq.appendChild(dot);
     document.body.appendChild(sq);
-    let tx = -100, ty = -100, x = tx, y = ty, raf = 0;
-    const tick = () => {
-      x += (tx - x) * 0.18; y += (ty - y) * 0.18;
-      sq.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      raf = (Math.abs(tx - x) > 0.1 || Math.abs(ty - y) > 0.1) ? requestAnimationFrame(tick) : 0;
+
+    const BASE = 10, LINK = 56, WIN = 160;
+    const TAU_POS = 0.085, TAU_SIZE = 0.075; // seconds: lower is snappier
+    const HOT = 'a, button, [role="button"]';
+
+    // Cyanotype window on the portrait (wide layout only, where the desktop crop is shown)
+    const portrait = document.querySelector('.hero__portrait');
+    const wide = window.matchMedia('(min-width: 700px)');
+    let cy = null, cyReady = false, cyLoading = false;
+    const loadCy = () => {
+      if (cyLoading || !portrait) return;
+      cyLoading = true;
+      const url = portrait.dataset.reveal;
+      if (!url) return;
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => {
+        cy = document.createElement('span');
+        cy.className = 'cy-window';
+        cy.setAttribute('aria-hidden', 'true');
+        cy.style.backgroundImage = `url("${url}")`;
+        portrait.appendChild(cy);
+        cyReady = true;
+        if (inPhoto) ts = WIN;
+        kick();
+      };
+      im.src = url;
     };
-    const HOT = 'a, button, [role="button"], .halftone';
+
+    let tx = -100, ty = -100, x = tx, y = ty, s = BASE, ts = BASE, inPhoto = false, winMode = false, raf = 0, last = 0;
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - (last || now)) / 1000);
+      last = now;
+      const kp = 1 - Math.exp(-dt / TAU_POS), ks = 1 - Math.exp(-dt / TAU_SIZE);
+      x += (tx - x) * kp; y += (ty - y) * kp; s += (ts - s) * ks;
+      const settled = Math.abs(tx - x) < 0.05 && Math.abs(ty - y) < 0.05 && Math.abs(ts - s) < 0.05;
+      if (settled) { x = tx; y = ty; s = ts; }
+      sq.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      // the square becomes the window inside the photo, and stays one while it shrinks back on leave
+      if (inPhoto && cyReady) winMode = true;
+      else if (winMode && s < BASE + 1) winMode = false;
+      dot.style.transform = `scale(${winMode ? 0 : s / BASE})`;
+      if (cy) {
+        if (winMode) {
+          const b = portrait.getBoundingClientRect(), h = s / 2, cx = x - b.left, cyy = y - b.top;
+          cy.style.clipPath = `inset(${cyy - h}px ${b.width - cx - h}px ${b.height - cyy - h}px ${cx - h}px)`;
+        }
+        cy.classList.toggle('is-open', winMode);
+      }
+      raf = settled ? 0 : requestAnimationFrame(tick);
+    };
+    const kick = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
+
+    const target = (el) => {
+      inPhoto = !!(portrait && wide.matches && el?.closest?.('.hero__portrait'));
+      if (inPhoto) { loadCy(); ts = cyReady ? WIN : BASE; }
+      else ts = el?.closest?.(HOT) ? LINK : BASE;
+    };
+
     document.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') { sq.classList.remove('is-on'); return; }
-      tx = e.clientX + 10; ty = e.clientY + 14;
+      tx = e.clientX; ty = e.clientY;
       if (!sq.classList.contains('is-on')) { x = tx; y = ty; sq.classList.add('is-on'); }
-      sq.classList.toggle('is-hot', !!e.target.closest?.(HOT));
-      if (!raf) raf = requestAnimationFrame(tick);
+      target(e.target);
+      kick();
     }, { passive: true });
-    document.documentElement.addEventListener('pointerleave', () => sq.classList.remove('is-on'));
+    // keep the window pinned to the photo while the page scrolls under a still mouse
+    window.addEventListener('scroll', () => { if (inPhoto) kick(); }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { sq.classList.remove('is-on'); ts = BASE; inPhoto = false; kick(); });
     document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') sq.classList.remove('is-on'); });
-  }
-
-  /* Halftone lens on photos: dot-matrix tinted from the photo around the cursor */
-  const photos = document.querySelectorAll('.hero__portrait, .card__img, .cs-figure');
-  if (finePointer.matches && !reduce.matches && photos.length) {
-    const DOT = 5; // grid pitch in css px: fine enough to keep detail readable
-    const RADIUS = 88;
-    photos.forEach((box) => {
-      const img = box.querySelector('img');
-      if (!img) return;
-      box.classList.add('halftone');
-      let cv, ctx, lum, rgb, cols, rows, dpr, mx = 0, my = 0, r = 0, target = 0, raf = 0;
-      const prep = () => {
-        const w = box.clientWidth, h = box.clientHeight;
-        if (!w || !h || !img.complete || !img.naturalWidth) return false;
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        if (!cv) {
-          cv = document.createElement('canvas');
-          cv.setAttribute('aria-hidden', 'true');
-          box.appendChild(cv);
-          ctx = cv.getContext('2d');
-        }
-        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-        cols = Math.ceil(w / DOT); rows = Math.ceil(h / DOT);
-        // sample the image as drawn (object-fit: cover) onto a cols x rows grid
-        const s = document.createElement('canvas');
-        s.width = cols; s.height = rows;
-        const sc = s.getContext('2d', { willReadFrequently: true });
-        const iw = img.naturalWidth, ih = img.naturalHeight;
-        // place the whole image in destination space: with srcset, naturalWidth is density-corrected,
-        // so source-rect cropping would read the wrong region at 2x
-        const k = Math.max(w / iw, h / ih) / DOT;
-        const dw = iw * k, dh = ih * k;
-        sc.drawImage(img, (cols - dw) / 2, (rows - dh) / 2, dw, dh);
-        const d = sc.getImageData(0, 0, cols, rows).data;
-        lum = new Float32Array(cols * rows);
-        rgb = d;
-        for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
-        // stretch levels to the image's own range so faces and UI keep their shapes
-        let lo = 1, hi = 0;
-        for (const v of lum) { if (v < lo) lo = v; if (v > hi) hi = v; }
-        const span = Math.max(0.2, hi - lo);
-        for (let i = 0; i < lum.length; i++) lum[i] = (lum[i] - lo) / span;
-        box.dataset.ht = `${w}x${h}`;
-        return true;
-      };
-      const draw = () => {
-        r += (target - r) * 0.16;
-        const done = Math.abs(target - r) < 0.5;
-        if (done) r = target;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cv.width, cv.height);
-        if (r > 1) {
-          const c0 = Math.max(0, Math.floor((mx - r) / DOT)), c1 = Math.min(cols - 1, Math.ceil((mx + r) / DOT));
-          const r0 = Math.max(0, Math.floor((my - r) / DOT)), r1 = Math.min(rows - 1, Math.ceil((my + r) / DOT));
-          // each cell: paper square + ink dot sized by darkness, fading out toward the rim
-          for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) {
-            const cx = x * DOT + DOT / 2, cy = y * DOT + DOT / 2;
-            const dist = Math.hypot(cx - mx, cy - my);
-            if (dist > r) continue;
-            ctx.globalAlpha = Math.min(1, (r - dist) / 10); // short, clean edge
-            const i = y * cols + x, R = rgb[i * 4], G = rgb[i * 4 + 1], B = rgb[i * 4 + 2];
-            // duotone from the photo itself: light tint behind, deep tint for the dot, so the lens blends in
-            const mix = (v, to, t) => Math.round(v + (to - v) * t);
-            ctx.fillStyle = `rgb(${mix(R, 255, .55)},${mix(G, 255, .55)},${mix(B, 255, .55)})`;
-            ctx.fillRect(x * DOT, y * DOT, DOT, DOT);
-            const rad = (DOT / 2) * Math.pow(1 - lum[i], 0.8) * 0.95; // lighter midtones read clearer
-            if (rad < 0.35) continue;
-            ctx.fillStyle = `rgb(${mix(R, 10, .6)},${mix(G, 10, .6)},${mix(B, 10, .6)})`;
-            ctx.beginPath();
-            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.globalAlpha = 1;
-        }
-        raf = done ? 0 : requestAnimationFrame(draw);
-      };
-      const kick = () => { if (!raf) raf = requestAnimationFrame(draw); };
-      const pos = (e) => { const b = box.getBoundingClientRect(); mx = (e.clientX - b.left) * (box.clientWidth / b.width); my = (e.clientY - b.top) * (box.clientHeight / b.height); };
-      box.addEventListener('pointerenter', (e) => {
-        if (e.pointerType !== 'mouse') return;
-        if (box.dataset.ht !== `${box.clientWidth}x${box.clientHeight}` && !prep()) return;
-        pos(e); target = RADIUS; kick();
-      });
-      box.addEventListener('pointermove', (e) => { if (!cv || e.pointerType !== 'mouse') return; pos(e); target = RADIUS; kick(); }, { passive: true });
-      box.addEventListener('pointerleave', () => { if (!cv) return; target = 0; kick(); });
-    });
   }
 
   /* Section fade-up, once */
