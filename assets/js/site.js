@@ -79,7 +79,7 @@
     sq.appendChild(dot);
     document.body.appendChild(sq);
 
-    const BASE = 10, LINK = 56, WIN = 160;
+    const BASE = 10, LINK = 32, WIN = 160;
     const TAU_POS = 0.085, TAU_SIZE = 0.075; // seconds: lower is snappier
     const HOT = 'a, button, [role="button"]';
 
