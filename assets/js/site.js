@@ -132,7 +132,7 @@
     const kick = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
 
     const target = (el) => {
-      inPhoto = !!(portrait && wide.matches && el?.closest?.('.hero__portrait'));
+      inPhoto = !!(portrait && !doc.classList.contains('scene-on') && wide.matches && el?.closest?.('.hero__portrait'));
       if (inPhoto) { loadCy(); ts = cyReady ? WIN : BASE; }
       else ts = el?.closest?.(HOT) ? LINK : BASE;
     };
@@ -144,8 +144,11 @@
       target(e.target);
       kick();
     }, { passive: true });
-    // keep the window pinned to the photo while the page scrolls under a still mouse
-    window.addEventListener('scroll', () => { if (inPhoto) kick(); }, { passive: true });
+    // the page scrolls under a still mouse, so check again what is below it
+    window.addEventListener('scroll', () => {
+      if (!sq.classList.contains('is-on')) return;
+      target(document.elementFromPoint(tx, ty)); kick();
+    }, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => { sq.classList.remove('is-on'); ts = BASE; inPhoto = false; kick(); });
     document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') sq.classList.remove('is-on'); });
   }
